@@ -1,0 +1,15 @@
+name = "Pleccative"
+version = "0.1.0"
+defaultTargets = ["Pleccative"]
+
+[[lean_lib]]
+name = "RanMagma"
+globs = ["RanMagma.+"]  # Use "RanMagma.*" if you also have a root RanMagma.lean file
+
+[[lean_lib]]
+name = "Pleccative"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+
