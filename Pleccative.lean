@@ -1257,4 +1257,46 @@ instance : MagmaSemiBiModuleSingleSemiring NNRat Plec where
   smul_comm r s x := by
     simp only [left_right_nnqsmul_eq]; rw [← mul_nnqsmulP, ← mul_nnqsmulP, mul_comm]
 
+/-! **Scaling by Reals** -/
+
+open Filter
+
+noncomputable def approxNNRatSeq (x : NNReal) : ℕ → NNRat := fun n =>
+  let q := Classical.choose (exists_rat_btwn
+    (show max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (x : ℝ) + 1 / (n + 1 : ℝ) by
+      have hpos : (0 : ℝ) < 1 / (n + 1 : ℝ) := by positivity
+      have hx : (0 : ℝ) ≤ x := x.coe_nonneg
+      exact max_lt (by linarith) (by linarith)))
+  q.toNNRat
+
+noncomputable def nnrsmulP: NNReal → Plec → Plec
+  | r, x => limUnder atTop
+    (fun n => (nnqsmulP ∘ (approxNNRatSeq r)) n x)
+
+    /-- Explicit coordinatewise `NNReal`-scaling on the tripod. -/
+def nnrsmulPCoord (r : NNReal) (x : Plec) : Plec :=
+  ⟨fun i => (r : ℝ) * x.1 i,
+    ⟨fun i => mul_nonneg r.2 (x.2.1 i), fun i j hij => by
+      rcases x.2.2 i j hij with hi | hj
+      · left; simp [hi]
+      · right; simp [hj]⟩⟩
+
+/-- If `q : ℕ → ℚ≥0` tends to `r : ℝ≥0`, then `nnqsmulP (q n) x` tends to `nnrsmulPCoord r x`. -/
+theorem tendsto_nnqsmulP (r : NNReal) (x : Plec) {q : ℕ → NNRat}
+    (hq : Tendsto (fun n => (q n : NNReal)) atTop (𝓝 r)) :
+    Tendsto (fun n => nnqsmulP (q n) x) atTop (𝓝 (nnrsmulPCoord r x)) := by
+  rw [tendsto_subtype_rng]
+  refine tendsto_pi_nhds.mpr fun i => ?_
+  have hqR : Tendsto (fun n => ((q n : NNRat) : ℝ)) atTop (𝓝 (r : ℝ)) :=
+    NNReal.continuous_coe.continuousAt.tendsto.comp hq
+  simpa [nnqsmulP_eq_coord, nnqsmulPCoord, nnrsmulPCoord] using hqR.mul_const (x.1 i)
+
+/-- Consequently, `nnrsmulP r x` equals `nnrsmulPCoord r x` whenever `approxNNRatSeq r`
+converges to `r`. -/
+theorem nnrsmulP_eq_coord (r : NNReal) (x : Plec)
+    (happrox : Tendsto (fun n => (approxNNRatSeq r n : NNReal)) atTop (𝓝 r)) :
+    nnrsmulP r x = nnrsmulPCoord r x :=
+  (tendsto_nnqsmulP r x happrox).limUnder_eq
+
+
 end Pleccative
