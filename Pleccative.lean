@@ -573,6 +573,100 @@ theorem mul_nsmulP (r s : ℕ) (x : Plec) : (r * s) • x = r • (s • x) := b
   | zero => rfl
   | succ r ih => rw [succ_nsmulP, ih, add_zero]
 
+lemma nsmulP_pt (m : ℕ) (i : Fin 3) (s : ℝ) (hs : 0 ≤ s) :
+    nsmulP m (pt i s hs) = pt i ((m : ℝ) * s) (by positivity) := by
+  let k := i + 1
+  have hk : (pt i s hs).1 k = 0 := by
+    simp [k, pt]
+  obtain ⟨hmk, hφ⟩ := nsmulP_line hk m
+  have htk : (pt i ((m : ℝ) * s) (by positivity)).1 k = 0 := by
+    simp [k, pt]
+  have hφ' : φ k (pt i ((m : ℝ) * s) (by positivity)).1 =
+      (m : ℝ) * φ k (pt i s hs).1 := by
+    dsimp [φ, pt, k]
+    fin_cases i <;> simp
+  change φ k (nsmulP m (pt i s hs)).1 =
+    (m : ℝ) * φ k (pt i s hs).1 at hφ
+  exact Subtype.ext <| line_inj (nsmulP m (pt i s hs)).2
+    (pt i ((m : ℝ) * s) (by positivity)).2 hmk htk (by rw [hφ, hφ'])
+
+lemma continuous_nsmulP (m : ℕ) : Continuous (nsmulP m) := by
+  induction m with
+  | zero => simpa [nsmulP] using (continuous_const : Continuous fun _ : Plec => (0 : Plec))
+  | succ m ih =>
+    exact (continuous_add'.comp (ih.prodMk continuous_id)).congr fun x => by simp [nsmulP]
+
+lemma nsmulP_bijective {m : ℕ} (hm : m ≠ 0) : Function.Bijective (nsmulP m) := by
+  have hmR : (m : ℝ) ≠ 0 := by exact_mod_cast hm
+  constructor
+  · intro x y hxy
+    obtain ⟨k, hxk, hyk⟩ := exists_common_line x y
+    obtain ⟨_, hφx⟩ := nsmulP_line hxk m
+    obtain ⟨_, hφy⟩ := nsmulP_line hyk m
+    change φ k (nsmulP m x).1 = (m : ℝ) * φ k x.1 at hφx
+    change φ k (nsmulP m y).1 = (m : ℝ) * φ k y.1 at hφy
+    have hφ : φ k x.1 = φ k y.1 := by
+      have h := congrArg (fun z : Plec => φ k z.1) hxy
+      rw [hφx, hφy] at h
+      exact mul_left_cancel₀ hmR h
+    exact Subtype.ext (line_inj x.2 y.2 hxk hyk hφ)
+  · intro y
+    obtain ⟨i, s, hs, hy⟩ := eq_single y.2
+    refine ⟨pt i (s / (m : ℝ)) (by positivity), ?_⟩
+    have hmul : (m : ℝ) * (s / (m : ℝ)) = s := by field_simp
+    have hscaled : nsmulP m (pt i (s / (m : ℝ)) (by positivity)) = pt i s hs := by
+      apply Subtype.ext
+      rw [nsmulP_pt]
+      change (Pi.single i ((m : ℝ) * (s / (m : ℝ))) : V) = (Pi.single i s : V)
+      rw [hmul]
+    exact hscaled.trans (Subtype.ext hy).symm
+
+lemma iterate_nsmulP (m d : ℕ) (x : Plec) :
+    (nsmulP m)^[d] x = nsmulP (m ^ d) x := by
+  induction d with
+  | zero => simp [nsmulP]
+  | succ d ih =>
+    rw [Function.iterate_succ_apply', ih]
+    have hcomp : nsmulP m (nsmulP (m ^ d) x) = nsmulP (m * m ^ d) x :=
+      (mul_nsmulP m (m ^ d) x).symm
+    rw [hcomp, pow_succ, mul_comm]
+
+lemma nsmulP_fixed_of_gt_one {m : ℕ} (hm : 1 < m) {x : Plec}
+    (hfix : nsmulP m x = x) : x = 0 := by
+  obtain ⟨i, s, hs, hx⟩ := eq_single x.2
+  have hpt : x = pt i s hs := Subtype.ext hx
+  rw [hpt] at hfix
+  rw [nsmulP_pt] at hfix
+  have hcoord := congrArg (fun z : Plec => z.1 i) hfix
+  have hcoord' : (m : ℝ) * s = s := by simpa [pt] using hcoord
+  have hmR : 1 < (m : ℝ) := by exact_mod_cast hm
+  have hs0 : s = 0 := by nlinarith
+  have hzero : pt i s hs = 0 := by
+    apply Subtype.ext
+    simp [pt, hs0]
+  exact hpt.trans hzero
+
+theorem nsmulP_no_cycles {m : ℕ} (hm : m ≠ 0) (x : Plec) (d : ℕ) (hd : 0 < d)
+    (hperiod : ((Equiv.ofBijective (nsmulP m) (nsmulP_bijective hm)) ^ d) x = x) :
+    nsmulP m x = x := by
+  by_cases hm1 : m = 1
+  · subst m
+    change (1 : ℕ) • x = x
+    exact one_nsmulP x
+  have hmgt : 1 < m := by omega
+  have hiter : (nsmulP m)^[d] x = x := by
+    have h := hperiod
+    rw [Equiv.Perm.coe_pow] at h
+    change (nsmulP m)^[d] x = x at h
+    exact h
+  have hpowfix : nsmulP (m ^ d) x = x := by
+    rw [← iterate_nsmulP m d x]
+    exact hiter
+  have hpowgt : 1 < m ^ d := Nat.one_lt_pow (Nat.ne_of_gt hd) hmgt
+  have hxzero : x = 0 := nsmulP_fixed_of_gt_one hpowgt hpowfix
+  rw [hxzero]
+  exact nsmulP_zero m
+
 /-! ### Pleccatives as an `ℕ`-semibimodule -/
 
 /-- Right action `x • r := r • x` (ℕ is commutative). -/
@@ -1014,5 +1108,40 @@ lemma moving_cardinal_eq_continuum
       _ ≤ Cardinal.mk (Moving σ) :=
           Cardinal.mk_le_of_injective hf_inj
   exact le_antisymm hle hge
+
+theorem exists_nnqsmulP_root :
+    ∀ q : NNRat, ∃ g : Plec → Plec, g^[q.den] = nsmulP q.num := by
+  refine exists_g (fun q g => g^[q.den] = nsmulP q.num) ?_ ?_ ?_ ?_ ?_
+  · intro q hden
+    simp [hden]
+  · intro m hm
+    exact nsmulP_bijective hm
+  · intro m hm x d hd hperiod
+    exact nsmulP_no_cycles hm x d hd hperiod
+  · intro m hm hne
+    let σ : Equiv.Perm Plec := Equiv.ofBijective (nsmulP m) (nsmulP_bijective hm)
+    have hcont : Continuous σ := by
+      change Continuous (nsmulP m)
+      exact continuous_nsmulP m
+    exact moving_cardinal_eq_continuum σ hcont hne
+  · intro q g hroot
+    exact hroot
+
+/-- Choose a composition root of each natural-number scaling map, indexed by `NNRat`. -/
+noncomputable def nnqsmulP (q : NNRat) (x : Plec) : Plec :=
+  Classical.choose (exists_nnqsmulP_root q) x
+
+theorem nnqsmulP_iterate (q : NNRat) :
+    (nnqsmulP q)^[q.den] = nsmulP q.num :=
+  Classical.choose_spec (exists_nnqsmulP_root q)
+
+noncomputable instance : SMul NNRat Plec := ⟨nnqsmulP⟩
+
+@[simp] lemma nnqsmulP_smul (q : NNRat) (x : Plec) : q • x = nnqsmulP q x := rfl
+
+noncomputable instance : SMul NNRatᵐᵒᵖ Plec := ⟨fun q x => nnqsmulP q.unop x⟩
+
+@[simp] lemma op_nnqsmulP_eq (q : NNRat) (x : Plec) :
+    MulOpposite.op q • x = q • x := rfl
 
 end Pleccative
