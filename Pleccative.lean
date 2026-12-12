@@ -948,14 +948,15 @@ instance : PerfectSpace Plec := by
       dsimp [t]
       rw [abs_of_nonneg (by linarith)]
       linarith
-    · simp [t, Pi.single_apply, hji, hji.symm]
+    · simp [t, hji]
+      positivity
   have hyball : y ∈ Metric.ball (pt i s hs) ε := by
     rw [Metric.mem_ball]
     exact lt_of_le_of_lt hdist (by linarith)
   have hne : y ≠ pt i s hs := by
     intro h
-    have hcoord := congrArg (fun z : Plec => z.1 i) h
-    simp only [pt, Pi.single_eq_same] at hcoord
+    have hcoord : s + ε / 2 = s := by
+      simpa [y, pt, t] using congrArg (fun z : Plec => z.1 i) h
     linarith
   exact ⟨y, ⟨hball hyball, Set.mem_univ _⟩, hne⟩
 
@@ -987,8 +988,8 @@ lemma moving_cardinal_eq_continuum
   have hle : Cardinal.mk (Moving σ) ≤ Cardinal.continuum :=
     (Cardinal.mk_subtype_le _).trans hplec_le
     -- 3. Lower bound: `Moving σ` is open in `Plec`, hence `PolishSpace (Moving σ)`
-  have _ : PolishSpace (Moving σ) := hopen.polishSpace
-  letI := upgradeIsCompletelyMetrizable (Moving σ)
+  have hMovingPolish : PolishSpace (Moving σ) := hopen.polishSpace
+  let eUp := upgradeIsCompletelyMetrizable (Moving σ)
   have hMovingPerfect : PerfectSpace (Moving σ) := by
     refine ⟨?_⟩
     rw [preperfect_iff_nhds]
@@ -1002,13 +1003,16 @@ lemma moving_cardinal_eq_continuum
     have hy' : y ∈ W ∩ {y | σ y ≠ y} := by simpa using hy
     rcases hy' with ⟨hyW, hyM⟩
     exact ⟨⟨y, hyM⟩, ⟨hWV hyW, Set.mem_univ _⟩, fun h_eq => hyx (congr_arg Subtype.val h_eq)⟩
+  have hMovingPerfectSet : Perfect (Set.univ : Set (Moving σ)) :=
+    ⟨isClosed_univ, hMovingPerfect.univ_preperfect⟩
   obtain ⟨f, -, -, hf_inj⟩ :=
-    (PerfectSpace.univ_perfect (α := Moving σ)).exists_nat_bool_injection
-      ⟨hne.some, Set.mem_univ _⟩
+    @Perfect.exists_nat_bool_injection (Moving σ) eUp.toMetricSpace (Set.univ : Set (Moving σ))
+      hMovingPerfectSet ⟨hne.some, Set.mem_univ _⟩ eUp.toCompleteSpace
   have hge : Cardinal.continuum ≤ Cardinal.mk (Moving σ) := by
     calc Cardinal.continuum
         = Cardinal.mk (ℕ → Bool) := by simp [Cardinal.mk_pi]
       _ ≤ Cardinal.mk (Moving σ) :=
           Cardinal.mk_le_of_injective hf_inj
+  exact le_antisymm hle hge
 
 end Pleccative
