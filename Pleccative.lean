@@ -1,3 +1,14 @@
+import Mathlib.Topology.TietzeExtension
+import Mathlib.Topology.MetricSpace.Closeds
+import Mathlib.Topology.MetricSpace.Polish
+import Mathlib.Topology.MetricSpace.HausdorffDistance
+import Mathlib.Topology.Metrizable.Basic
+import Mathlib.Data.Set.Card
+import Mathlib.GroupTheory.GroupAction.Basic
+import Mathlib.Algebra.Group.TypeTags.Basic
+import Mathlib.SetTheory.Cardinal.Continuum
+import Mathlib.SetTheory.Cardinal.Basic
+
 import RanMagma.Framework
 
 /-!
@@ -567,25 +578,437 @@ theorem mul_nsmulP (r s : ℕ) (x : Plec) : (r * s) • x = r • (s • x) := b
 /-- Right action `x • r := r • x` (ℕ is commutative). -/
 instance : SMul ℕᵐᵒᵖ Plec := ⟨fun r x => r.unop • x⟩
 
-@[simp] lemma op_smul_eq (r : ℕ) (x : Plec) : MulOpposite.op r • x = r • x := rfl
+@[simp] lemma left_right_smul_eq (r : ℕ) (x : Plec) : MulOpposite.op r • x = r • x := rfl
 
 /-- **Pleccatives form an `ℕ`-semibimodule.** -/
-instance : MagmaSemibimodule ℕ Plec where
-  smul_add := nsmulP_add
-  add_smul := add_nsmulP
-  mul_smul := mul_nsmulP
-  one_smul := one_nsmulP
-  zero_smul := zero_nsmulP
-  smul_zero := nsmulP_zero
-  op_smul_add r x y := by simp only [op_smul_eq]; exact nsmulP_add r x y
-  op_add_smul r s x := by simp only [op_smul_eq]; exact add_nsmulP r s x
-  op_mul_smul r s x := by simp only [op_smul_eq]; rw [mul_comm]; exact mul_nsmulP s r x
-  op_one_smul x := by simp only [op_smul_eq]; exact one_nsmulP x
-  op_zero_smul x := by simp only [op_smul_eq]; exact zero_nsmulP x
-  op_smul_zero r := by simp only [op_smul_eq]; exact nsmulP_zero r
+instance : MagmaSemiBiModuleSingleSemiring ℕ Plec where
+  left_smul_add := nsmulP_add
+  add_left_smul := add_nsmulP
+  mul_left_smul := mul_nsmulP
+  one_left_smul := one_nsmulP
+  zero_left_smul := zero_nsmulP
+  left_smul_zero := nsmulP_zero
+  right_smul_add x y r := by simp only [left_right_smul_eq]; exact nsmulP_add r x y
+  add_right_smul x r s := by simp only [left_right_smul_eq]; exact add_nsmulP r s x
+  mul_right_smul x r s := by simp only [left_right_smul_eq]; rw [mul_comm]; exact mul_nsmulP s r x
+  one_right_smul x := by simp only [left_right_smul_eq]; exact one_nsmulP x
+  zero_right_smul x := by simp only [left_right_smul_eq]; exact zero_nsmulP x
+  right_smul_zero r := by simp only [left_right_smul_eq]; exact nsmulP_zero r
   smul_comm r s x := by
-    simp only [op_smul_eq]; rw [← mul_nsmulP, ← mul_nsmulP, mul_comm]
+    simp only [left_right_smul_eq]; rw [← mul_nsmulP, ← mul_nsmulP, mul_comm]
 
 end
+
+/-! ### Scaling by Rationals -/
+
+def rootPerm (I : Type*) (n : ℕ) (hn : 0 < n) : Equiv.Perm (I × Fin n × ℤ) where
+  toFun := fun ⟨i, j, k⟩ =>
+    if h : j.val + 1 < n then ⟨i, ⟨j.val + 1, h⟩, k⟩ else ⟨i, ⟨0, hn⟩, k + 1⟩
+  invFun := fun ⟨i, j, k⟩ =>
+    if h : 0 < j.val then ⟨i, ⟨j.val - 1, Nat.lt_of_le_of_lt (Nat.sub_le _ _) j.isLt⟩, k⟩
+    else ⟨i, ⟨n - 1, Nat.sub_lt hn Nat.one_pos⟩, k - 1⟩
+  left_inv := by
+    rintro ⟨i, ⟨j, hj⟩, k⟩
+    dsimp only
+    split_ifs with h1 h2 h3
+    · ext <;> dsimp
+    · exfalso; dsimp at h2; omega
+    · exfalso; dsimp at h3; omega
+    · ext <;> dsimp <;> omega
+  right_inv := by
+    rintro ⟨i, ⟨j, hj⟩, k⟩
+    dsimp only
+    split_ifs with h1 h2 h3
+    · ext <;> dsimp; omega
+    · exfalso; dsimp at h2; omega
+    · exfalso; dsimp at h3; omega
+    · ext <;> dsimp <;> omega
+
+lemma rootPerm_pow_lt (I : Type*) (n : ℕ) (hn : 0 < n) (t : ℕ) (ht : t ≤ n)
+    (i : I) (j : Fin n) (k : ℤ) :
+    ((rootPerm I n hn) ^ t) ⟨i, j, k⟩ =
+      if h : j.val + t < n then
+        ⟨i, ⟨j.val + t, h⟩, k⟩
+      else
+        ⟨i, ⟨j.val + t - n, by omega⟩, k + 1⟩ := by
+  induction t with
+  | zero =>
+      simp [j.isLt]
+  | succ t ih =>
+      rw [pow_succ', Equiv.Perm.mul_apply, ih (Nat.le_of_succ_le ht)]
+      by_cases h1 : j.val + t < n
+      · simp only [h1, ↓reduceDIte, rootPerm, Equiv.coe_fn_mk]
+        split_ifs with h2 h3
+        · refine Prod.ext rfl (Prod.ext (Fin.ext ?_) rfl)
+          dsimp only; omega
+        · exfalso; omega
+        · exfalso; omega
+        · refine Prod.ext rfl (Prod.ext (Fin.ext ?_) ?_)
+          · dsimp only; omega
+          · dsimp only;
+      · simp only [h1, ↓reduceDIte, rootPerm, Equiv.coe_fn_mk]
+        split_ifs with h2 h3
+        · exfalso; omega
+        · refine Prod.ext rfl (Prod.ext (Fin.ext ?_) rfl)
+          dsimp only; omega
+        · exfalso; omega
+        · exfalso; omega
+
+lemma rootPerm_pow_n (I : Type*) (n : ℕ) (hn : 0 < n) (i : I) (j : Fin n) (k : ℤ) :
+    ((rootPerm I n hn) ^ n) ⟨i, j, k⟩ = ⟨i, j, k + 1⟩ := by
+  rw [rootPerm_pow_lt I n hn n le_rfl]
+  split_ifs with h
+  · exfalso; omega
+  · refine Prod.ext rfl (Prod.ext (Fin.ext ?_) rfl)
+    dsimp only; omega
+
+abbrev Moving (σ : Equiv.Perm Plec) := { x : Plec // σ x ≠ x }
+
+-- 1. `ℤ`-action on `Moving σ` via `Multiplicative ℤ`
+@[instance_reducible]
+def zAction (σ : Equiv.Perm Plec) : MulAction (Multiplicative ℤ) (Moving σ) where
+  smul k x := ⟨(σ ^ Multiplicative.toAdd k) x.1, fun h => x.2 (by
+    have hcomm : σ ((σ ^ Multiplicative.toAdd k) x.1) = (σ ^ Multiplicative.toAdd k) (σ x.1) :=
+      DFunLike.congr_fun (Commute.self_zpow σ (Multiplicative.toAdd k)).eq x.1
+    rw [hcomm] at h
+    exact (σ ^ Multiplicative.toAdd k).injective h)⟩
+  one_smul x := Subtype.ext (by
+    change (σ ^ Multiplicative.toAdd (1 : Multiplicative ℤ)) x.1 = x.1
+    simp)
+  mul_smul k₁ k₂ x := Subtype.ext (by
+    change (σ ^ Multiplicative.toAdd (k₁ * k₂)) x.1 =
+      (σ ^ Multiplicative.toAdd k₁) ((σ ^ Multiplicative.toAdd k₂) x.1)
+    rw [toAdd_mul, zpow_add]
+    rfl)
+
+abbrev Orbit (σ : Equiv.Perm Plec) :=
+  Quotient (@MulAction.orbitRel (Multiplicative ℤ) (Moving σ) _ (zAction σ))
+
+-- 2. Freeness on `Moving σ` from "no non-trivial finite cycles"
+-- Here "no non-trivial finite cycles" means: any periodic point `(σ ^ d) x = x` for `d > 0`
+-- is actually a fixed point `σ x = x` (or has period `d = 1`).
+lemma h_free_of_no_cycles (σ : Equiv.Perm Plec)
+    (h_no_cycles : ∀ (x : Plec) (d : ℕ), 0 < d → (σ ^ d) x = x → σ x = x)
+    (x : Moving σ) (k : ℤ) (hk : (σ ^ k) x.1 = x.1) : k = 0 := by
+  by_contra hne
+  have hpos : 0 < k.natAbs := Int.natAbs_pos.mpr hne
+  have hpow : (σ ^ k.natAbs) x.1 = x.1 := by
+    rcases Int.natAbs_eq k with h | h
+    · rw [← zpow_natCast, ← h]
+      exact hk
+    · have h1 : (σ ^ (-(k.natAbs : ℤ))) x.1 = x.1 := by
+        have h' : -(k.natAbs : ℤ) = k := by omega
+        rw [h']
+        exact hk
+      have h2 := congr_arg (σ ^ (k.natAbs : ℤ)) h1
+      rw [← Equiv.Perm.mul_apply, ← zpow_add, add_neg_cancel, zpow_zero, Equiv.Perm.one_apply] at h2
+      rw [← zpow_natCast]
+      exact h2.symm
+  exact x.2 (h_no_cycles x.1 k.natAbs hpos hpow)
+
+
+-- 3. Bijection `Moving σ ≃ Orbit σ × ℤ`
+noncomputable def orbitEquiv (σ : Equiv.Perm Plec)
+    (h_free : ∀ (x : Moving σ) (k : ℤ), (σ ^ k) x.1 = x.1 → k = 0) :
+    Moving σ ≃ Orbit σ × ℤ where
+  toFun x :=
+    let o : Orbit σ := Quotient.mk'' x
+    have hex : ∃ k : ℤ, (σ ^ k) (Quotient.out o).1 = x.1 := by
+      rcases Quotient.exact (Quotient.out_eq o) with ⟨m, hm⟩
+      refine ⟨-Multiplicative.toAdd m, ?_⟩
+      have h1 : (σ ^ Multiplicative.toAdd m) x.1 = (Quotient.out o).1 := congr_arg Subtype.val hm
+      have h2 := congr_arg (σ ^ (-Multiplicative.toAdd m)) h1
+      rw [← Equiv.Perm.mul_apply, ← zpow_add, neg_add_cancel, zpow_zero, Equiv.Perm.one_apply] at h2
+      exact h2.symm
+
+    ⟨o, Classical.choose hex⟩
+  invFun := fun ⟨o, k⟩ =>
+    letI := zAction σ
+    Multiplicative.ofAdd k • Quotient.out o
+  left_inv x := by
+    dsimp only
+    let o : Orbit σ := Quotient.mk'' x
+    have hex : ∃ k : ℤ, (σ ^ k) (Quotient.out o).1 = x.1 := by
+      rcases Quotient.exact (Quotient.out_eq o) with ⟨m, hm⟩
+      refine ⟨-Multiplicative.toAdd m, ?_⟩
+      have h1 : (σ ^ Multiplicative.toAdd m) x.1 = (Quotient.out o).1 := congr_arg Subtype.val hm
+      have h2 := congr_arg (σ ^ (-Multiplicative.toAdd m)) h1
+      rw [← Equiv.Perm.mul_apply, ← zpow_add, neg_add_cancel, zpow_zero, Equiv.Perm.one_apply] at h2
+      exact h2.symm
+
+    exact Subtype.ext (Classical.choose_spec hex)
+  right_inv := by
+    rintro ⟨o, k⟩
+    dsimp only
+    let := zAction σ
+    set y : Moving σ := Multiplicative.ofAdd k • Quotient.out o
+    have ho : Quotient.mk'' y = o := by
+      calc Quotient.mk'' y = Quotient.mk'' (Quotient.out o) :=
+            @Quotient.sound _ (@MulAction.orbitRel (Multiplicative ℤ) (Moving σ) _ (zAction σ))
+              y (Quotient.out o) ⟨Multiplicative.ofAdd k, rfl⟩
+        _ = o := Quotient.out_eq o
+    refine Prod.ext ho ?_
+    -- Show the chosen `k'` for `y` equals `k` by freeness
+    generalize_proofs hex
+    set k' : ℤ := Classical.choose hex
+    have hk' : (σ ^ k') (Quotient.out (Quotient.mk'' y)).1 = y.1 :=
+      Classical.choose_spec hex
+    rw [ho] at hk'
+    have hy : y.1 = (σ ^ k) (Quotient.out o).1 := rfl
+    rw [hy] at hk'
+    have hdiff : (σ ^ (k' - k)) (Quotient.out o).1 = (Quotient.out o).1 := by
+      rw [sub_eq_add_neg, add_comm, zpow_add, Equiv.Perm.mul_apply]
+      have h1 := congr_arg (σ ^ (-k)) hk'
+      conv_rhs at h1 => rw [← Equiv.Perm.mul_apply, ← zpow_add, neg_add_cancel, zpow_zero, Equiv.Perm.one_apply]
+      exact h1
+    have := h_free (Quotient.out o) (k' - k) hdiff
+    dsimp only
+    omega
+
+
+-- 4. Intertwining property: `σ` on `Moving σ` corresponds to `(o, k) ↦ (o, k + 1)`
+lemma orbitEquiv_apply_sigma (σ : Equiv.Perm Plec)
+    (h_free : ∀ (x : Moving σ) (k : ℤ), (σ ^ k) x.1 = x.1 → k = 0)
+    (x : Moving σ) :
+    orbitEquiv σ h_free ⟨σ x.1, fun h => x.2 (σ.injective h)⟩ =
+      ((orbitEquiv σ h_free x).1, (orbitEquiv σ h_free x).2 + 1) := by
+  apply (orbitEquiv σ h_free).symm.injective
+  rw [Equiv.symm_apply_apply]
+  apply Subtype.ext
+  have hx : ((orbitEquiv σ h_free).symm (orbitEquiv σ h_free x)).1 = x.1 :=
+    congr_arg Subtype.val ((orbitEquiv σ h_free).symm_apply_apply x)
+  dsimp [orbitEquiv] at hx ⊢
+  rw [← ofAdd_add]
+  change σ x.1 = (σ ^ Multiplicative.toAdd (Multiplicative.ofAdd (Classical.choose _ + 1)))
+    (Quotient.out (Quotient.mk'' x)).1
+  rw [toAdd_ofAdd, add_comm, zpow_add, Equiv.Perm.mul_apply, zpow_one]
+  congr 1; exact hx.symm
+
+-- 1. General helper: if `#(Orbit σ) = 𝔠`, then `Nonempty (Orbit σ ≃ Orbit σ × Fin n)`
+lemma nonempty_orbit_equiv_of_continuum (σ : Equiv.Perm Plec) (n : ℕ) (hn : 0 < n)
+    (hcard : Cardinal.mk (Orbit σ) = Cardinal.continuum) :
+    Nonempty (Orbit σ ≃ Orbit σ × Fin n) := by
+  apply Cardinal.eq.mp
+  rw [Cardinal.mk_prod, Cardinal.lift_id, Cardinal.lift_id, hcard, Cardinal.mk_fintype, Fintype.card_fin]
+  have hn_ne : (n : Cardinal) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  have hn_le : (n : Cardinal) ≤ Cardinal.continuum :=
+    Cardinal.natCast_lt_aleph0.le.trans Cardinal.aleph0_le_continuum
+  exact (Cardinal.mul_eq_left Cardinal.aleph0_le_continuum hn_le hn_ne).symm
+
+-- 2. Deduce `#(Orbit σ) = 𝔠` from `#(Moving σ) = 𝔠` (using `Moving σ ≃ Orbit σ × ℤ`)
+lemma orbit_card_eq_continuum (σ : Equiv.Perm Plec)
+    (h_free : ∀ (x : Moving σ) (k : ℤ), (σ ^ k) x.1 = x.1 → k = 0)
+    (hM : Cardinal.mk (Moving σ) = Cardinal.continuum) :
+    Cardinal.mk (Orbit σ) = Cardinal.continuum := by
+  have hprod : Cardinal.mk (Orbit σ) * Cardinal.aleph0 = Cardinal.continuum := by
+    calc Cardinal.mk (Orbit σ) * Cardinal.aleph0
+        = Cardinal.mk (Orbit σ × ℤ) := by
+          rw [Cardinal.mk_prod, Cardinal.lift_id, Cardinal.lift_id, Cardinal.mk_int]
+      _ = Cardinal.mk (Moving σ) := (Cardinal.mk_congr (orbitEquiv σ h_free)).symm
+      _ = Cardinal.continuum := hM
+  -- Since `ℵ₀ < 𝔠`, `#(Orbit σ)` cannot be `< 𝔠` (otherwise `#(Orbit σ) * ℵ₀ < 𝔠`),
+  -- and `#(Orbit σ) ≤ #(Moving σ) = 𝔠`, so `#(Orbit σ) = 𝔠`.
+  apply le_antisymm
+  · calc Cardinal.mk (Orbit σ) ≤ Cardinal.mk (Moving σ) := Cardinal.mk_quotient_le
+      _ = Cardinal.continuum := hM
+  · by_contra hlt
+    push Not at hlt
+    have hmul_lt : Cardinal.mk (Orbit σ) * Cardinal.aleph0 < Cardinal.continuum :=
+      Cardinal.mul_lt_of_lt Cardinal.aleph0_le_continuum hlt Cardinal.aleph0_lt_continuum
+    rw [hprod] at hmul_lt
+    exact lt_irrefl _ hmul_lt
+
+-- 3. Combine Empty + Nonempty cases once `#(Moving σ) = 𝔠` is known when `Nonempty (Moving σ)`
+lemma exists_orbit_split (σ : Equiv.Perm Plec) (n : ℕ) (hn : 0 < n)
+    (h_free : ∀ (x : Moving σ) (k : ℤ), (σ ^ k) x.1 = x.1 → k = 0)
+    (h_nonempty_continuum : Nonempty (Moving σ) → Cardinal.mk (Moving σ) = Cardinal.continuum) :
+    Nonempty (Orbit σ ≃ Orbit σ × Fin n) := by
+  by_cases hne : Nonempty (Moving σ)
+  · exact nonempty_orbit_equiv_of_continuum σ n hn
+      (orbit_card_eq_continuum σ h_free (h_nonempty_continuum hne))
+  · rw [not_nonempty_iff] at hne
+    have horb : IsEmpty (Orbit σ) := ⟨fun o => hne.false (Quotient.out o)⟩
+    exact ⟨Equiv.equivOfIsEmpty (Orbit σ) (Orbit σ × Fin n)⟩
+
+lemma exists_perm_root_of_orbit_equiv (σ : Equiv.Perm Plec) (n : ℕ) (hn : Nat.succ 0 ≤ n)
+    (h_free : ∀ (x : Moving σ) (k : ℤ), (σ ^ k) x.1 = x.1 → k = 0)
+    {I : Type*} (e_orb : Orbit σ ≃ I × Fin n) :
+    ∃ τ : Equiv.Perm Plec, τ ^ n = σ := by
+  let e : Moving σ ≃ I × Fin n × ℤ :=
+    (orbitEquiv σ h_free).trans ((Equiv.prodCongr e_orb (Equiv.refl ℤ)).trans (Equiv.prodAssoc I (Fin n) ℤ))
+  let τM : Equiv.Perm (Moving σ) := Equiv.permCongr e.symm (rootPerm I n hn)
+  let τ : Equiv.Perm Plec := Equiv.Perm.extendDomain τM (Equiv.refl (Moving σ))
+  refine ⟨τ, ?_⟩
+  refine Equiv.ext fun x => ?_
+  rw [Equiv.Perm.coe_pow]
+  by_cases hx : σ x ≠ x
+  · have hpowM : ∀ t : ℕ, (τ^[t]) x = (τM^[t] ⟨x, hx⟩).1 := by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+          rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
+          exact Equiv.Perm.extendDomain_apply_subtype τM (Equiv.refl (Moving σ)) (τM^[t] ⟨x, hx⟩).2
+    rw [hpowM n]
+    have hτM_n : τM^[n] ⟨x, hx⟩ = (τM ^ n) ⟨x, hx⟩ := by
+      rw [Equiv.Perm.coe_pow]
+    rw [hτM_n]
+    dsimp [τM]
+    have hpow_congr : ∀ t : ℕ,
+        (Equiv.permCongr e.symm (rootPerm I n hn)) ^ t =
+          Equiv.permCongr e.symm ((rootPerm I n hn) ^ t) := by
+      intro t
+      induction t with
+      | zero => ext y; simp
+      | succ t ih =>
+          rw [pow_succ', pow_succ', ih, ← Equiv.permCongr_mul]
+    rw [hpow_congr n, Equiv.permCongr_apply, Equiv.symm_symm]
+    rcases he : e ⟨x, hx⟩ with ⟨i, j, k⟩
+    rw [rootPerm_pow_n]
+    have hstep : e ⟨σ x, fun h => hx (σ.injective h)⟩ = ⟨i, j, k + 1⟩ := by
+      dsimp [e] at he ⊢
+      rw [orbitEquiv_apply_sigma σ h_free ⟨x, hx⟩]
+      simp only [Equiv.prodCongr_apply, Equiv.coe_refl, Equiv.prodAssoc_apply] at he ⊢
+      injection he with h1 h2
+      subst h1
+      injection h2 with h2a h2b
+      subst h2a h2b
+      rfl
+    rw [← hstep, Equiv.symm_apply_apply]
+  · push Not at hx
+    have hfix : ∀ t : ℕ, (τ^[t]) x = x := by
+      intro t
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+          rw [Function.iterate_succ_apply', ih]
+          exact Equiv.Perm.extendDomain_apply_not_subtype τM (Equiv.refl (Moving σ)) (by simpa using hx)
+    rw [hfix n, hx]
+
+lemma build_g (n m : ℕ) (hn : n ≠ 0) (_ : m ≠ 0)
+    (h_bij : Function.Bijective (nsmulP m))
+    (h_no_cycles : ∀ (x : Plec) (d : ℕ), 0 < d → ((Equiv.ofBijective (nsmulP m) h_bij) ^ d) x = x → nsmulP m x = x)
+    (h_nonempty_continuum : Nonempty (Moving (Equiv.ofBijective (nsmulP m) h_bij)) →
+      Cardinal.mk (Moving (Equiv.ofBijective (nsmulP m) h_bij)) = Cardinal.continuum) :
+    ∃ g : Plec → Plec, g^[n] = nsmulP m := by
+  let σ : Equiv.Perm Plec := Equiv.ofBijective (nsmulP m) h_bij
+  suffices h : ∃ τ : Equiv.Perm Plec, τ ^ n = σ by
+    rcases h with ⟨τ, hτ⟩
+    refine ⟨τ, ?_⟩
+    funext x
+    simpa [σ, Equiv.Perm.coe_pow] using DFunLike.congr_fun hτ x
+  have h_free := h_free_of_no_cycles σ h_no_cycles
+  obtain ⟨e_orb⟩ := exists_orbit_split σ n (Nat.pos_of_ne_zero hn) h_free h_nonempty_continuum
+  exact exists_perm_root_of_orbit_equiv σ n (Nat.pos_of_ne_zero hn) h_free e_orb
+
+theorem exists_g (P : NNRat → (Plec → Plec) → Prop)
+    (is_integer : ∀ (q : NNRat), q.den = 1 → P q (nsmulP q.num))
+    (h_bij : ∀ (m : ℕ), m ≠ 0 → Function.Bijective (nsmulP m))
+    (h_no_cycles : ∀ (m : ℕ) (hm : m ≠ 0) (x : Plec) (d : ℕ), 0 < d →
+      ((Equiv.ofBijective (nsmulP m) (h_bij m hm)) ^ d) x = x → nsmulP m x = x)
+    (h_nonempty_continuum : ∀ (m : ℕ) (hm : m ≠ 0),
+      Nonempty (Moving (Equiv.ofBijective (nsmulP m) (h_bij m hm))) →
+      Cardinal.mk (Moving (Equiv.ofBijective (nsmulP m) (h_bij m hm))) = Cardinal.continuum)
+    (h_iter_spec : ∀ (q : NNRat) (g : Plec → Plec),
+      g^[q.den] = nsmulP q.num → P q g) :
+    ∀ q : NNRat, ∃ g : Plec → Plec, P q g := by
+  intro q
+  by_cases h : q.den = 1
+  · exact ⟨nsmulP q.num, is_integer q h⟩
+  · have hm : q.num ≠ 0 := by
+      intro h0
+      have hq : q = 0 := NNRat.ext (Rat.num_eq_zero.mp (by exact_mod_cast h0))
+      exact h (hq ▸ rfl)
+    obtain ⟨g, h_eq⟩ := build_g q.den q.num q.val.den_nz hm (h_bij q.num hm)
+      (h_no_cycles q.num hm) (h_nonempty_continuum q.num hm)
+    exact ⟨g, h_iter_spec q g h_eq⟩
+
+open Cardinal Topology
+
+instance : PerfectSpace Plec := by
+  refine ⟨?_⟩
+  rw [preperfect_iff_nhds]
+  intro x _ U hU
+  rcases eq_single x.2 with ⟨i, s, hs, hx⟩
+  have hx' : x = pt i s hs := Subtype.ext hx
+  subst x
+  rcases Metric.mem_nhds_iff.mp hU with ⟨ε, hε, hball⟩
+  let t := s + ε / 2
+  have ht : 0 ≤ t := by dsimp [t]; positivity
+  let y := pt i t ht
+  have hdist : dist y (pt i s hs) ≤ ε / 2 := by
+    rw [Subtype.dist_eq]
+    change dist (Pi.single i t : V) (Pi.single i s : V) ≤ ε / 2
+    apply (dist_pi_le_iff (by positivity : 0 ≤ ε / 2)).2
+    intro j
+    by_cases hji : j = i
+    · subst j
+      simp only [Pi.single_eq_same]
+      rw [Real.dist_eq]
+      dsimp [t]
+      rw [abs_of_nonneg (by linarith)]
+      linarith
+    · simp [t, Pi.single_apply, hji, hji.symm]
+  have hyball : y ∈ Metric.ball (pt i s hs) ε := by
+    rw [Metric.mem_ball]
+    exact lt_of_le_of_lt hdist (by linarith)
+  have hne : y ≠ pt i s hs := by
+    intro h
+    have hcoord := congrArg (fun z : Plec => z.1 i) h
+    simp only [pt, Pi.single_eq_same] at hcoord
+    linarith
+  exact ⟨y, ⟨hball hyball, Set.mem_univ _⟩, hne⟩
+
+lemma moving_cardinal_eq_continuum
+    (σ : Equiv.Perm Plec) (hcont : Continuous σ)
+    (hne : Nonempty (Moving σ)) :
+    Cardinal.mk (Moving σ) = Cardinal.continuum := by
+  -- 1. `U := { x | σ x ≠ x }` is open
+  have hopen : IsOpen { x : Plec | σ x ≠ x } := isOpen_ne_fun hcont continuous_id
+  -- 2. Upper bound: `#(Moving σ) ≤ #Plec ≤ 𝔠`
+  have hplec_le : Cardinal.mk Plec ≤ Cardinal.continuum := by
+    let B := TopologicalSpace.countableBasis Plec
+    have hB_count : B.Countable := TopologicalSpace.countable_countableBasis Plec
+    have hinj : Function.Injective (fun x : Plec => ({ U : B | x ∈ (U : Set Plec) } : Set B)) := by
+      intro x y hxy
+      by_contra hne_xy
+      have hbasis := TopologicalSpace.isBasis_countableBasis Plec
+      rcases t2_separation hne_xy with ⟨V, W, hVopen, hWopen, hxV, hyW, hdisj⟩
+      rcases hbasis.mem_nhds_iff.mp (hVopen.mem_nhds hxV) with ⟨U, hUB, hxU, hUV⟩
+      have hmem : (⟨U, hUB⟩ : B) ∈ ({ U : B | x ∈ (U : Set Plec) } : Set B) := hxU
+      dsimp only at hxy
+      rw [hxy] at hmem
+      exact Set.disjoint_left.mp hdisj (hUV hmem) hyW
+    calc Cardinal.mk Plec
+        ≤ Cardinal.mk (Set B) := Cardinal.mk_le_of_injective hinj
+      _ = 2 ^ Cardinal.mk B := Cardinal.mk_set
+      _ ≤ 2 ^ Cardinal.aleph0 := Cardinal.power_le_power_left (by norm_num) hB_count.le_aleph0
+      _ = Cardinal.continuum := Cardinal.two_power_aleph0
+  have hle : Cardinal.mk (Moving σ) ≤ Cardinal.continuum :=
+    (Cardinal.mk_subtype_le _).trans hplec_le
+    -- 3. Lower bound: `Moving σ` is open in `Plec`, hence `PolishSpace (Moving σ)`
+  have _ : PolishSpace (Moving σ) := hopen.polishSpace
+  letI := upgradeIsCompletelyMetrizable (Moving σ)
+  have hMovingPerfect : PerfectSpace (Moving σ) := by
+    refine ⟨?_⟩
+    rw [preperfect_iff_nhds]
+    rintro ⟨x, hx⟩ - V hV
+    rw [nhds_subtype_eq_comap, Filter.mem_comap] at hV
+    rcases hV with ⟨W, hW, hWV⟩
+    have hW' : W ∩ { y | σ y ≠ y } ∈ 𝓝 x := Filter.inter_mem hW (hopen.mem_nhds hx)
+    have hxacc := PerfectSpace.univ_preperfect x (Set.mem_univ x)
+    rw [accPt_iff_nhds] at hxacc
+    rcases hxacc _ hW' with ⟨y, hy, hyx⟩
+    have hy' : y ∈ W ∩ {y | σ y ≠ y} := by simpa using hy
+    rcases hy' with ⟨hyW, hyM⟩
+    exact ⟨⟨y, hyM⟩, ⟨hWV hyW, Set.mem_univ _⟩, fun h_eq => hyx (congr_arg Subtype.val h_eq)⟩
+  obtain ⟨f, -, -, hf_inj⟩ :=
+    (PerfectSpace.univ_perfect (α := Moving σ)).exists_nat_bool_injection
+      ⟨hne.some, Set.mem_univ _⟩
+  have hge : Cardinal.continuum ≤ Cardinal.mk (Moving σ) := by
+    calc Cardinal.continuum
+        = Cardinal.mk (ℕ → Bool) := by simp [Cardinal.mk_pi]
+      _ ≤ Cardinal.mk (Moving σ) :=
+          Cardinal.mk_le_of_injective hf_inj
 
 end Pleccative

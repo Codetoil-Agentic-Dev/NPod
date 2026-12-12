@@ -1,6 +1,7 @@
 import Mathlib.Topology.TietzeExtension
 import Mathlib.Topology.MetricSpace.Closeds
 import Mathlib.Topology.MetricSpace.Polish
+import Mathlib.Topology.MetricSpace.Perfect
 import Mathlib.Topology.MetricSpace.HausdorffDistance
 import Mathlib.Topology.Metrizable.Basic
 import Mathlib.Data.Set.Card
@@ -98,6 +99,28 @@ structure RanInvertibleAddMagma (T : Type u) [MetricSpace T] [AddZeroClass T] wh
   right_inv : ∀ x, ∀ y ∈ (ιR x : Set T), x + y = 0
   left_inv : ∀ x, ∀ y ∈ (ιL x : Set T), y + x = 0
 
+lemma perfectSpace_of_connected_nontrivial {T}
+    [TopologicalSpace T] [T1Space T] [ConnectedSpace T] [Nontrivial T] :
+    PerfectSpace T where
+  univ_preperfect := by
+    rw [preperfect_iff_nhds]
+    intro x _ U hU
+    by_contra h_no_other
+    push Not at h_no_other
+    have h_open : IsOpen ({x} : Set T) := by
+      rw [isOpen_singleton_iff_nhds_eq_pure]
+      refine le_antisymm ?_ (pure_le_nhds x)
+      intro V hV
+      rw [Filter.mem_pure] at hV
+      refine Filter.mem_of_superset hU fun y hyU => ?_
+      have hyx : y = x := h_no_other y ⟨hyU, Set.mem_univ y⟩
+      rwa [hyx]
+    have h_clopen : IsClopen ({x} : Set T) := ⟨isClosed_singleton, h_open⟩
+    have h_eq := h_clopen.eq_univ (Set.singleton_nonempty x)
+    rcases exists_ne x with ⟨z, hz⟩
+    have : z ∈ ({x} : Set T) := h_eq.symm ▸ Set.mem_univ z
+    exact hz (Set.mem_singleton_iff.mp this)
+
 namespace RanInvertibleAddMagma
 
 variable {T : Type u} [MetricSpace T] [AddZeroClass T] (M : RanInvertibleAddMagma T)
@@ -181,7 +204,7 @@ def LaxHom.id : LaxHom M M where
 
 /-- Composition of lax morphisms. -/
 def LaxHom.comp {T' T'' : Type u} [MetricSpace T'] [AddZeroClass T'] [MetricSpace T'']
-    [AddZeroClass T''] {M : RanInvertibleAddMagma T} {M' : RanInvertibleAddMagma T'}
+    [AddZeroClass T''] [PerfectSpace T''] {M : RanInvertibleAddMagma T} {M' : RanInvertibleAddMagma T'}
     {M'' : RanInvertibleAddMagma T''} (g : LaxHom M' M'') (f : LaxHom M M') :
     LaxHom M M'' where
   toContinuousMap := g.toContinuousMap.comp f.toContinuousMap
@@ -198,29 +221,40 @@ end RanInvertibleAddMagma
 
 /-! ### Semibimodules over a unital magma -/
 
-/-- A semibimodule over a semiring `R` whose underlying addition is only a unital magma
-(no associativity or commutativity assumed). The left action is `r • x`, the right action is
-written `MulOpposite.op r • x` (i.e. `x • r`), and the two actions commute.
+/-- A left semimodule over a semiring `R` whose underlying addition is only a unital magma
+(no associativity or commutativity assumed).
 Mathlib's `Module` cannot be used because it requires an associative `AddCommMonoid`. -/
-class MagmaSemibimodule (R M : Type*) [Semiring R] [AddZeroClass M] [SMul R M] [SMul Rᵐᵒᵖ M] :
+class MagmaLeftSemiModule (R M : Type*) [Semiring R] [AddZeroClass M] [SMul R M]:
     Prop where
-  smul_add : ∀ (r : R) (x y : M), r • (x + y) = r • x + r • y
-  add_smul : ∀ (r s : R) (x : M), (r + s) • x = r • x + s • x
-  mul_smul : ∀ (r s : R) (x : M), (r * s) • x = r • s • x
-  one_smul : ∀ x : M, (1 : R) • x = x
-  zero_smul : ∀ x : M, (0 : R) • x = 0
-  smul_zero : ∀ r : R, r • (0 : M) = 0
-  op_smul_add : ∀ (r : R) (x y : M),
-    MulOpposite.op r • (x + y) = MulOpposite.op r • x + MulOpposite.op r • y
-  op_add_smul : ∀ (r s : R) (x : M),
+  left_smul_add : ∀ (r : R) (x y : M), r • (x + y) = r • x + r • y
+  add_left_smul : ∀ (r s : R) (x : M), (r + s) • x = r • x + s • x
+  mul_left_smul : ∀ (r s : R) (x : M), (r * s) • x = r • s • x
+  one_left_smul : ∀ x : M, (1 : R) • x = x
+  zero_left_smul : ∀ x : M, (0 : R) • x = 0
+  left_smul_zero : ∀ r : R, r • (0 : M) = 0
+
+/-- A right semimodule over a semiring `S` whose underlying addition is only a unital magma
+(no associativity or commutativity assumed).
+Mathlib's `Module` cannot be used because it requires an associative `AddCommMonoid`. -/
+class MagmaRightSemiModule (M S : Type*) [AddZeroClass M] [Semiring S] [SMul Sᵐᵒᵖ M]:
+    Prop where
+  right_smul_add : ∀ (x y : M) (r : S),
+    MulOpposite.op  r • (x + y) = MulOpposite.op  r • x + MulOpposite.op r • y
+  add_right_smul : ∀ (x : M) (r s : S),
     MulOpposite.op (r + s) • x = MulOpposite.op r • x + MulOpposite.op s • x
-  /-- `x • (r * s) = (x • r) • s`. -/
-  op_mul_smul : ∀ (r s : R) (x : M),
+  mul_right_smul : ∀ (x : M) (r s : S),
     MulOpposite.op (r * s) • x = MulOpposite.op s • MulOpposite.op r • x
-  op_one_smul : ∀ x : M, MulOpposite.op (1 : R) • x = x
-  op_zero_smul : ∀ x : M, MulOpposite.op (0 : R) • x = 0
-  op_smul_zero : ∀ r : R, MulOpposite.op r • (0 : M) = 0
+  one_right_smul : ∀ x : M, MulOpposite.op (1 : S) • x = x
+  zero_right_smul : ∀ x : M, MulOpposite.op (0 : S) • x = 0
+  right_smul_zero : ∀ r : S, MulOpposite.op r • (0 : M) = 0
+
+class MagmaSemiBiModule (R M S : Type*) [Semiring R] [AddZeroClass M] [Semiring S]
+  [SMul R M] [SMul Sᵐᵒᵖ M]
+  extends MagmaLeftSemiModule R M, MagmaRightSemiModule M S where
   /-- `(r • x) • s = r • (x • s)`. -/
-  smul_comm : ∀ (r s : R) (x : M), r • MulOpposite.op s • x = MulOpposite.op s • r • x
+  smul_comm : ∀ (r : R) (x : M) (s : S), r • MulOpposite.op s • x = MulOpposite.op s • r • x
+
+abbrev MagmaSemiBiModuleSingleSemiring (R M : Type*) [Semiring R] [AddZeroClass M]
+  [SMul R M] [SMul Rᵐᵒᵖ M] := MagmaSemiBiModule R M R
 
 end RanMagma
