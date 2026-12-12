@@ -1261,13 +1261,27 @@ instance : MagmaSemiBiModuleSingleSemiring NNRat Plec where
 
 open Filter
 
+lemma approxNNRat_bounds (x : NNReal) (n : ℕ) :
+    max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (x : ℝ) + 1 / (n + 1 : ℝ) := by
+  have hpos : (0 : ℝ) < 1 / (n + 1 : ℝ) := by positivity
+  have hx : (0 : ℝ) ≤ x := x.coe_nonneg
+  exact max_lt (by linarith) (by linarith)
+
+noncomputable def approxRatSeq (x : NNReal) (n : ℕ) : ℚ :=
+  Classical.choose (exists_rat_btwn (approxNNRat_bounds x n))
+
+lemma approxRatSeq_spec (x : NNReal) (n : ℕ) :
+    max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (approxRatSeq x n : ℝ) ∧
+      (approxRatSeq x n : ℝ) < (x : ℝ) + 1 / (n + 1 : ℝ) :=
+  Classical.choose_spec (exists_rat_btwn (approxNNRat_bounds x n))
+
+lemma rat_toNNRat_coe_real (q : ℚ) (hq : 0 ≤ q) :
+    (q.toNNRat : ℝ) = (q : ℝ) := by
+  rw [← Rat.cast_nnratCast]
+  exact congrArg (fun z : ℚ => (z : ℝ)) (Rat.coe_toNNRat q hq)
+
 noncomputable def approxNNRatSeq (x : NNReal) : ℕ → NNRat := fun n =>
-  let q := Classical.choose (exists_rat_btwn
-    (show max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (x : ℝ) + 1 / (n + 1 : ℝ) by
-      have hpos : (0 : ℝ) < 1 / (n + 1 : ℝ) := by positivity
-      have hx : (0 : ℝ) ≤ x := x.coe_nonneg
-      exact max_lt (by linarith) (by linarith)))
-  q.toNNRat
+  (approxRatSeq x n).toNNRat
 
 noncomputable def nnrsmulP: NNReal → Plec → Plec
   | r, x => limUnder atTop
@@ -1312,51 +1326,48 @@ noncomputable instance : SMul NNReal Plec := ⟨nnrsmulP⟩
 lemma tendsto_approxNNRatSeq (x : NNReal) :
     Tendsto (fun n => (approxNNRatSeq x n : NNReal)) atTop (𝓝 x) := by
   rw [← NNReal.tendsto_coe]
-  have hspec (n : ℕ) := Classical.choose_spec (exists_rat_btwn
-    (show max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (x : ℝ) + 1 / (n + 1 : ℝ) by
-      have hpos : (0 : ℝ) < 1 / (n + 1 : ℝ) := by positivity
-      have hx : (0 : ℝ) ≤ x := x.coe_nonneg
-      exact max_lt (by linarith) (by linarith)))
+  have hε : Tendsto (fun n : ℕ => (1 : ℝ) / (n + 1 : ℝ)) atTop (𝓝 (0 : ℝ)) := by
+    simpa using (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ))
+  have hconst : Tendsto (fun _ : ℕ => (x : ℝ)) atTop (𝓝 (x : ℝ)) := tendsto_const_nhds
   have hlower : Tendsto (fun n : ℕ => (x : ℝ) - 1 / (n + 1 : ℝ)) atTop (𝓝 (x : ℝ)) := by
-    simpa using tendsto_const_nhds.sub tendsto_one_div_add_atTop_nhds_zero_nat
+    simpa using hconst.sub hε
   have hupper : Tendsto (fun n : ℕ => (x : ℝ) + 1 / (n + 1 : ℝ)) atTop (𝓝 (x : ℝ)) := by
-    simpa using tendsto_const_nhds.add tendsto_one_div_add_atTop_nhds_zero_nat
+    simpa using hconst.add hε
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hlower hupper
     (Eventually.of_forall fun n => ?_) (Eventually.of_forall fun n => ?_)
-  · have hq0 : 0 ≤ Classical.choose _ := (le_max_left _ _).trans (hspec n).1.le
+  · have hq0 : 0 ≤ approxRatSeq x n := by
+      have hq0R : (0 : ℝ) ≤ (approxRatSeq x n : ℝ) :=
+        (le_max_left _ _).trans (approxRatSeq_spec x n).1.le
+      exact_mod_cast hq0R
+    change (x : ℝ) - 1 / (n + 1 : ℝ) ≤ (approxNNRatSeq x n : ℝ)
     dsimp only [approxNNRatSeq]
-    rw [NNRat.coe_toReal, Rat.coe_toNNRat _ hq0]
-    exact (le_max_right _ _).trans (hspec n).1.le
-  · have hq0 : 0 ≤ Classical.choose _ := (le_max_left _ _).trans (hspec n).1.le
+    rw [rat_toNNRat_coe_real _ hq0]
+    exact (le_max_right (0 : ℝ) ((x : ℝ) - 1 / (n + 1 : ℝ))).trans
+      (approxRatSeq_spec x n).1.le
+  · have hq0 : 0 ≤ approxRatSeq x n := by
+      have hq0R : (0 : ℝ) ≤ (approxRatSeq x n : ℝ) :=
+        (le_max_left _ _).trans (approxRatSeq_spec x n).1.le
+      exact_mod_cast hq0R
+    change (approxNNRatSeq x n : ℝ) ≤ (x : ℝ) + 1 / (n + 1 : ℝ)
     dsimp only [approxNNRatSeq]
-    rw [NNRat.coe_toReal, Rat.coe_toNNRat _ hq0]
-    exact (hspec n).2.le
+    rw [rat_toNNRat_coe_real _ hq0]
+    exact (approxRatSeq_spec x n).2.le
 
 lemma nnrsmulP_eq_coord' (r : NNReal) (x : Plec) :
     nnrsmulP r x = nnrsmulPCoord r x :=
   nnrsmulP_eq_coord r x (tendsto_approxNNRatSeq r)
 
 lemma zero_nnrsmulP (x : Plec) : (0 : NNReal) • x = 0 := by
-  have h0 : Tendsto (fun _ : ℕ => ((0 : NNRat) : NNReal)) atTop (𝓝 (0 : NNReal)) :=
-    tendsto_const_nhds
-  have h1 : Tendsto (fun _ : ℕ => nnqsmulP 0 x) atTop (𝓝 (nnrsmulPCoord 0 x)) :=
-    tendsto_nnqsmulP 0 x h0
-  have h2 : Tendsto (fun _ : ℕ => nnqsmulP 0 x) atTop (𝓝 (0 : Plec)) := by
-    simpa [zero_nnqsmulP x] using
-      (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : Plec)) atTop (𝓝 0))
   rw [nnrsmulP_smul, nnrsmulP_eq_coord']
-  exact tendsto_nhds_unique h1 h2
+  apply Subtype.ext
+  funext i
+  simp [nnrsmulPCoord]
 
 lemma one_nnrsmulP (x : Plec) : (1 : NNReal) • x = x := by
-  have h1_seq : Tendsto (fun _ : ℕ => ((1 : NNRat) : NNReal)) atTop (𝓝 (1 : NNReal)) :=
-    tendsto_const_nhds
-  have h1 : Tendsto (fun _ : ℕ => nnqsmulP 1 x) atTop (𝓝 (nnrsmulPCoord 1 x)) :=
-    tendsto_nnqsmulP 1 x h1_seq
-  have h2 : Tendsto (fun _ : ℕ => nnqsmulP 1 x) atTop (𝓝 x) := by
-    simpa [one_nnqsmulP x] using
-      (tendsto_const_nhds : Tendsto (fun _ : ℕ => x) atTop (𝓝 x))
   rw [nnrsmulP_smul, nnrsmulP_eq_coord']
-  exact tendsto_nhds_unique h1 h2
+  apply Subtype.ext
+  funext i
+  simp [nnrsmulPCoord]
 
 lemma nnrsmulPCoord_add (r : NNReal) (x y : Plec) :
     nnrsmulPCoord r (x + y) = nnrsmulPCoord r x + nnrsmulPCoord r y := by
@@ -1385,7 +1396,7 @@ lemma nnrsmulPCoord_add_scalar (r' s : NNReal) (x : Plec) :
     (by rw [h1φ, h4φ, h2φ, h3φ]; push_cast; ring)
 
 lemma add_nnrsmulP (r s : NNReal) (x : Plec) : (r + s) • x = r • x + s • x := by
-  simpa only [nnrsmulP_smul, nnqsmulP_eq_coord'] using nnrsmulPCoord_add_scalar r s x
+  simpa only [nnrsmulP_smul, nnrsmulP_eq_coord'] using nnrsmulPCoord_add_scalar r s x
 
 lemma nnrsmulPCoord_mul (r s : NNReal) (x : Plec) :
     nnrsmulPCoord (r * s) x = nnrsmulPCoord r (nnrsmulPCoord s x) := by
