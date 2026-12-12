@@ -1281,6 +1281,13 @@ def nnrsmulPCoord (r : NNReal) (x : Plec) : Plec :=
       · left; simp [hi]
       · right; simp [hj]⟩⟩
 
+lemma nnrsmulPCoord_line {r : NNReal} {k : Fin 3} {x : Plec} (hx : x.1 k = 0) :
+    (nnrsmulPCoord r x).1 k = 0 ∧
+      φ k (nnrsmulPCoord r x).1 = (r : ℝ) * φ k x.1 := by
+  refine ⟨by simp [nnrsmulPCoord, hx], ?_⟩
+  simp [φ, nnrsmulPCoord]
+  ring
+
 /-- If `q : ℕ → ℚ≥0` tends to `r : ℝ≥0`, then `nnqsmulP (q n) x` tends to `nnrsmulPCoord r x`. -/
 theorem tendsto_nnqsmulP (r : NNReal) (x : Plec) {q : ℕ → NNRat}
     (hq : Tendsto (fun n => (q n : NNReal)) atTop (𝓝 r)) :
@@ -1298,5 +1305,128 @@ theorem nnrsmulP_eq_coord (r : NNReal) (x : Plec)
     nnrsmulP r x = nnrsmulPCoord r x :=
   (tendsto_nnqsmulP r x happrox).limUnder_eq
 
+noncomputable instance : SMul NNReal Plec := ⟨nnrsmulP⟩
+
+@[simp] lemma nnrsmulP_smul (r : NNReal) (x : Plec) : r • x = nnrsmulP r x := rfl
+
+lemma tendsto_approxNNRatSeq (x : NNReal) :
+    Tendsto (fun n => (approxNNRatSeq x n : NNReal)) atTop (𝓝 x) := by
+  rw [← NNReal.tendsto_coe]
+  have hspec (n : ℕ) := Classical.choose_spec (exists_rat_btwn
+    (show max 0 ((x : ℝ) - 1 / (n + 1 : ℝ)) < (x : ℝ) + 1 / (n + 1 : ℝ) by
+      have hpos : (0 : ℝ) < 1 / (n + 1 : ℝ) := by positivity
+      have hx : (0 : ℝ) ≤ x := x.coe_nonneg
+      exact max_lt (by linarith) (by linarith)))
+  have hlower : Tendsto (fun n : ℕ => (x : ℝ) - 1 / (n + 1 : ℝ)) atTop (𝓝 (x : ℝ)) := by
+    simpa using tendsto_const_nhds.sub tendsto_one_div_add_atTop_nhds_zero_nat
+  have hupper : Tendsto (fun n : ℕ => (x : ℝ) + 1 / (n + 1 : ℝ)) atTop (𝓝 (x : ℝ)) := by
+    simpa using tendsto_const_nhds.add tendsto_one_div_add_atTop_nhds_zero_nat
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hlower hupper
+    (Eventually.of_forall fun n => ?_) (Eventually.of_forall fun n => ?_)
+  · have hq0 : 0 ≤ Classical.choose _ := (le_max_left _ _).trans (hspec n).1.le
+    dsimp only [approxNNRatSeq]
+    rw [NNRat.coe_toReal, Rat.coe_toNNRat _ hq0]
+    exact (le_max_right _ _).trans (hspec n).1.le
+  · have hq0 : 0 ≤ Classical.choose _ := (le_max_left _ _).trans (hspec n).1.le
+    dsimp only [approxNNRatSeq]
+    rw [NNRat.coe_toReal, Rat.coe_toNNRat _ hq0]
+    exact (hspec n).2.le
+
+lemma nnrsmulP_eq_coord' (r : NNReal) (x : Plec) :
+    nnrsmulP r x = nnrsmulPCoord r x :=
+  nnrsmulP_eq_coord r x (tendsto_approxNNRatSeq r)
+
+lemma zero_nnrsmulP (x : Plec) : (0 : NNReal) • x = 0 := by
+  have h0 : Tendsto (fun _ : ℕ => ((0 : NNRat) : NNReal)) atTop (𝓝 (0 : NNReal)) :=
+    tendsto_const_nhds
+  have h1 : Tendsto (fun _ : ℕ => nnqsmulP 0 x) atTop (𝓝 (nnrsmulPCoord 0 x)) :=
+    tendsto_nnqsmulP 0 x h0
+  have h2 : Tendsto (fun _ : ℕ => nnqsmulP 0 x) atTop (𝓝 (0 : Plec)) := by
+    simpa [zero_nnqsmulP x] using
+      (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : Plec)) atTop (𝓝 0))
+  rw [nnrsmulP_smul, nnrsmulP_eq_coord']
+  exact tendsto_nhds_unique h1 h2
+
+lemma one_nnrsmulP (x : Plec) : (1 : NNReal) • x = x := by
+  have h1_seq : Tendsto (fun _ : ℕ => ((1 : NNRat) : NNReal)) atTop (𝓝 (1 : NNReal)) :=
+    tendsto_const_nhds
+  have h1 : Tendsto (fun _ : ℕ => nnqsmulP 1 x) atTop (𝓝 (nnrsmulPCoord 1 x)) :=
+    tendsto_nnqsmulP 1 x h1_seq
+  have h2 : Tendsto (fun _ : ℕ => nnqsmulP 1 x) atTop (𝓝 x) := by
+    simpa [one_nnqsmulP x] using
+      (tendsto_const_nhds : Tendsto (fun _ : ℕ => x) atTop (𝓝 x))
+  rw [nnrsmulP_smul, nnrsmulP_eq_coord']
+  exact tendsto_nhds_unique h1 h2
+
+lemma nnrsmulPCoord_add (r : NNReal) (x y : Plec) :
+    nnrsmulPCoord r (x + y) = nnrsmulPCoord r x + nnrsmulPCoord r y := by
+  obtain ⟨k, hx, hy⟩ := exists_common_line x y
+  obtain ⟨hxy, hφxy⟩ := line_add hx hy
+  obtain ⟨h1, h1φ⟩ := nnrsmulPCoord_line hxy
+  obtain ⟨h2, h2φ⟩ := nnrsmulPCoord_line hx
+  obtain ⟨h3, h3φ⟩ := nnrsmulPCoord_line hy
+  obtain ⟨h4, h4φ⟩ := line_add h2 h3
+  exact Subtype.ext <| line_inj (nnrsmulPCoord r (x + y)).2
+    (nnrsmulPCoord r x + nnrsmulPCoord r y).2 h1 h4
+    (by rw [h1φ, h4φ, h2φ, h3φ, hφxy]; ring)
+
+lemma nnrsmulP_add (r : NNReal) (x y : Plec) : r • (x + y) = r • x + r • y := by
+  simpa only [nnrsmulP_smul, nnrsmulP_eq_coord'] using nnrsmulPCoord_add r x y
+
+lemma nnrsmulPCoord_add_scalar (r' s : NNReal) (x : Plec) :
+    nnrsmulPCoord (r' + s) x = nnrsmulPCoord r' x + nnrsmulPCoord s x := by
+  obtain ⟨k, hx, -⟩ := exists_common_line x x
+  obtain ⟨h1, h1φ⟩ := nnrsmulPCoord_line hx (r := r' + s)
+  obtain ⟨h2, h2φ⟩ := nnrsmulPCoord_line hx (r := r')
+  obtain ⟨h3, h3φ⟩ := nnrsmulPCoord_line hx (r := s)
+  obtain ⟨h4, h4φ⟩ := line_add h2 h3
+  exact Subtype.ext <| line_inj (nnrsmulPCoord (r' + s) x).2
+    (nnrsmulPCoord r' x + nnrsmulPCoord s x).2 h1 h4
+    (by rw [h1φ, h4φ, h2φ, h3φ]; push_cast; ring)
+
+lemma add_nnrsmulP (r s : NNReal) (x : Plec) : (r + s) • x = r • x + s • x := by
+  simpa only [nnrsmulP_smul, nnqsmulP_eq_coord'] using nnrsmulPCoord_add_scalar r s x
+
+lemma nnrsmulPCoord_mul (r s : NNReal) (x : Plec) :
+    nnrsmulPCoord (r * s) x = nnrsmulPCoord r (nnrsmulPCoord s x) := by
+  apply Subtype.ext
+  funext i
+  simp [nnrsmulPCoord]
+  ring
+
+lemma mul_nnrsmulP (r s : NNReal) (x : Plec) : (r * s) • x = r • s • x := by
+  simpa only [nnrsmulP_smul, nnrsmulP_eq_coord'] using nnrsmulPCoord_mul r s x
+
+lemma nnrsmulP_zero (q : NNReal) : q • (0 : Plec) = 0 := by
+  conv_lhs =>
+    arg 2
+    rw [← zero_nnrsmulP (0 : Plec)]
+  rw [←mul_nnrsmulP, mul_zero, zero_nnrsmulP]
+
+noncomputable instance : SMul NNRealᵐᵒᵖ Plec := ⟨fun r x => nnrsmulP r.unop x⟩
+
+@[simp] lemma op_nnrsmulP_eq (r : NNReal) (x : Plec) :
+    MulOpposite.op r • x = r • x := rfl
+
+@[simp] lemma left_right_nnrsmul_eq (r: NNReal) (x : Plec) : MulOpposite.op r • x = r • x := rfl
+
+/-- **Pleccatives form a `NNReal`-semibimodule.** -/
+instance : MagmaSemiBiModuleSingleSemiring NNReal Plec where
+  left_smul_add := nnrsmulP_add
+  add_left_smul := add_nnrsmulP
+  mul_left_smul := mul_nnrsmulP
+  one_left_smul := one_nnrsmulP
+  zero_left_smul := zero_nnrsmulP
+  left_smul_zero := nnrsmulP_zero
+  right_smul_add x y r := by simp only [left_right_nnrsmul_eq]; exact nnrsmulP_add r x y
+  add_right_smul x r s := by simp only [left_right_nnrsmul_eq]; exact add_nnrsmulP r s x
+  mul_right_smul x r s := by simp only [left_right_nnrsmul_eq]; rw [mul_comm]; exact mul_nnrsmulP s r x
+  one_right_smul x := by simp only [left_right_nnrsmul_eq]; exact one_nnrsmulP x
+  zero_right_smul x := by simp only [left_right_nnrsmul_eq]; exact zero_nnrsmulP x
+  right_smul_zero r := by simp only [left_right_nnrsmul_eq]; exact nnrsmulP_zero r
+  smul_comm r s x := by
+    simp only [left_right_nnrsmul_eq]; rw [← mul_nnrsmulP, ← mul_nnrsmulP, mul_comm]
+
+/-! **Scaling by Reals** -/
 
 end Pleccative
