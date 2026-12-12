@@ -979,43 +979,24 @@ lemma exists_perm_root_of_orbit_equiv (σ : Equiv.Perm Plec) (n : ℕ) (hn : Nat
           exact Equiv.Perm.extendDomain_apply_not_subtype τM (Equiv.refl (Moving σ)) (by simpa using hx)
     rw [hfix n, hx]
 
-lemma build_g (n m : ℕ) (hn : n ≠ 0) (_ : m ≠ 0)
-    (h_bij : Function.Bijective (nsmulP m))
-    (h_no_cycles : ∀ (x : Plec) (d : ℕ), 0 < d → ((Equiv.ofBijective (nsmulP m) h_bij) ^ d) x = x → nsmulP m x = x)
-    (h_nonempty_continuum : Nonempty (Moving (Equiv.ofBijective (nsmulP m) h_bij)) →
-      Cardinal.mk (Moving (Equiv.ofBijective (nsmulP m) h_bij)) = Cardinal.continuum) :
-    ∃ g : Plec → Plec, g^[n] = nsmulP m := by
-  let σ : Equiv.Perm Plec := Equiv.ofBijective (nsmulP m) h_bij
-  suffices h : ∃ τ : Equiv.Perm Plec, τ ^ n = σ by
-    rcases h with ⟨τ, hτ⟩
-    refine ⟨τ, ?_⟩
-    funext x
-    simpa [σ, Equiv.Perm.coe_pow] using DFunLike.congr_fun hτ x
-  have h_free := h_free_of_no_cycles σ h_no_cycles
-  obtain ⟨e_orb⟩ := exists_orbit_split σ n (Nat.pos_of_ne_zero hn) h_free h_nonempty_continuum
-  exact exists_perm_root_of_orbit_equiv σ n (Nat.pos_of_ne_zero hn) h_free e_orb
+lemma build_g (n m : ℕ) (hn : n ≠ 0) :
+    ∃ g : Plec → Plec, (nsmulP n) ∘ g = nsmulP m := by
+  let e : Plec ≃ Plec := Equiv.ofBijective (nsmulP n) (nsmulP_bijective hn)
+  refine ⟨e.symm ∘ nsmulP m, ?_⟩
+  funext x
+  change e (e.symm (nsmulP m x)) = nsmulP m x
+  exact e.apply_symm_apply _
 
 theorem exists_g (P : NNRat → (Plec → Plec) → Prop)
     (is_integer : ∀ (q : NNRat), q.den = 1 → P q (nsmulP q.num))
-    (h_bij : ∀ (m : ℕ), m ≠ 0 → Function.Bijective (nsmulP m))
-    (h_no_cycles : ∀ (m : ℕ) (hm : m ≠ 0) (x : Plec) (d : ℕ), 0 < d →
-      ((Equiv.ofBijective (nsmulP m) (h_bij m hm)) ^ d) x = x → nsmulP m x = x)
-    (h_nonempty_continuum : ∀ (m : ℕ) (hm : m ≠ 0),
-      Nonempty (Moving (Equiv.ofBijective (nsmulP m) (h_bij m hm))) →
-      Cardinal.mk (Moving (Equiv.ofBijective (nsmulP m) (h_bij m hm))) = Cardinal.continuum)
-    (h_iter_spec : ∀ (q : NNRat) (g : Plec → Plec),
-      g^[q.den] = nsmulP q.num → P q g) :
+    (h_spec : ∀ (q : NNRat) (g : Plec → Plec),
+      (nsmulP q.den) ∘ g = nsmulP q.num → P q g) :
     ∀ q : NNRat, ∃ g : Plec → Plec, P q g := by
   intro q
   by_cases h : q.den = 1
   · exact ⟨nsmulP q.num, is_integer q h⟩
-  · have hm : q.num ≠ 0 := by
-      intro h0
-      have hq : q = 0 := NNRat.ext (Rat.num_eq_zero.mp (by exact_mod_cast h0))
-      exact h (hq ▸ rfl)
-    obtain ⟨g, h_eq⟩ := build_g q.den q.num q.val.den_nz hm (h_bij q.num hm)
-      (h_no_cycles q.num hm) (h_nonempty_continuum q.num hm)
-    exact ⟨g, h_iter_spec q g h_eq⟩
+  · obtain ⟨g, h_eq⟩ := build_g q.den q.num q.val.den_nz
+    exact ⟨g, h_spec q g h_eq⟩
 
 open Cardinal Topology
 
@@ -1109,45 +1090,89 @@ lemma moving_cardinal_eq_continuum
           Cardinal.mk_le_of_injective hf_inj
   exact le_antisymm hle hge
 
-theorem exists_nnqsmulP_root :
-    ∀ q : NNRat, ∃ g : Plec → Plec, g^[q.den] = nsmulP q.num := by
-  refine exists_g (fun q g => g^[q.den] = nsmulP q.num) ?_ ?_ ?_ ?_ ?_
+theorem exists_nnqsmulP :
+    ∀ q : NNRat, ∃ g : Plec → Plec, (nsmulP q.den) ∘ g = nsmulP q.num := by
+  refine exists_g (fun q g => (nsmulP q.den) ∘ g = nsmulP q.num) ?_ ?_
   · intro q hden
-    simp [hden]
-  · intro m hm
-    exact nsmulP_bijective hm
-  · intro m hm x d hd hperiod
-    exact nsmulP_no_cycles hm x d hd hperiod
-  · intro m hm hne
-    let σ : Equiv.Perm Plec := Equiv.ofBijective (nsmulP m) (nsmulP_bijective hm)
-    have hcont : Continuous σ := by
-      change Continuous (nsmulP m)
-      exact continuous_nsmulP m
-    exact moving_cardinal_eq_continuum σ hcont hne
+    rw [hden]
+    funext x
+    change (1 : ℕ) • (q.num • x) = q.num • x
+    rw [one_nsmulP]
   · intro q g hroot
     exact hroot
 
-/-- Choose a composition root of each natural-number scaling map, indexed by `NNRat`. -/
+/-- Choose the map whose natural denominator scaling recovers the numerator scaling. -/
 noncomputable def nnqsmulP (q : NNRat) (x : Plec) : Plec :=
-  if _h : q.den = 1 then nsmulP q.num x else Classical.choose (exists_nnqsmulP_root q) x
+  if _h : q.den = 1 then nsmulP q.num x else Classical.choose (exists_nnqsmulP q) x
 
-theorem nnqsmulP_iterate (q : NNRat) :
-    (nnqsmulP q)^[q.den] = nsmulP q.num := by
+theorem nnqsmulP_denominator_spec (q : NNRat) :
+    (nsmulP q.den) ∘ (nnqsmulP q) = nsmulP q.num := by
   by_cases hden : q.den = 1
   · have hfun : nnqsmulP q = nsmulP q.num := by
       funext x
       simp [nnqsmulP, hden]
     rw [hfun, hden]
-    simp
-  · have hfun : nnqsmulP q = Classical.choose (exists_nnqsmulP_root q) := by
+    funext x
+    change (1 : ℕ) • (q.num • x) = q.num • x
+    rw [one_nsmulP]
+  · have hfun : nnqsmulP q = Classical.choose (exists_nnqsmulP q) := by
       funext x
       simp [nnqsmulP, hden]
     rw [hfun]
-    exact Classical.choose_spec (exists_nnqsmulP_root q)
+    exact Classical.choose_spec (exists_nnqsmulP q)
+
+lemma nnrat_cast_mul_den (q : NNRat) :
+    (q : ℝ) * (q.den : ℝ) = (q.num : ℝ) := by
+  rw [NNRat.cast_def]
+  simp [NNRat.num, NNRat.den]
 
 noncomputable instance : SMul NNRat Plec := ⟨nnqsmulP⟩
 
 @[simp] lemma nnqsmulP_smul (q : NNRat) (x : Plec) : q • x = nnqsmulP q x := rfl
+
+/-- The chosen denominator-clearing map is the usual nonnegative rational scaling. -/
+def nnqsmulPCoord (q : NNRat) (x : Plec) : Plec :=
+  ⟨fun i => (q : ℝ) * x.1 i,
+    ⟨fun i => mul_nonneg (by positivity) (x.2.1 i), fun i j hij => by
+      rcases x.2.2 i j hij with hi | hj
+      · left; simp [hi]
+      · right; simp [hj]⟩⟩
+
+lemma nnqsmulPCoord_pt (q : NNRat) (i : Fin 3) (s : ℝ) (hs : 0 ≤ s) :
+    nnqsmulPCoord q (pt i s hs) = pt i ((q : ℝ) * s) (by positivity) := by
+  apply Subtype.ext
+  funext j
+  simp [nnqsmulPCoord, pt, Pi.single_apply]
+
+lemma nnqsmulPCoord_line {q : NNRat} {k : Fin 3} {x : Plec} (hx : x.1 k = 0) :
+    (nnqsmulPCoord q x).1 k = 0 ∧
+      φ k (nnqsmulPCoord q x).1 = (q : ℝ) * φ k x.1 := by
+  refine ⟨by simp [nnqsmulPCoord, hx], ?_⟩
+  simp [φ, nnqsmulPCoord]
+  ring
+
+lemma nnqsmulPCoord_den (q : NNRat) (x : Plec) :
+    nsmulP q.den (nnqsmulPCoord q x) = nsmulP q.num x := by
+  obtain ⟨i, s, hs, hx⟩ := eq_single x.2
+  have hx' : x = pt i s hs := Subtype.ext hx
+  subst x
+  rw [nnqsmulPCoord_pt, nsmulP_pt, nsmulP_pt]
+  apply Subtype.ext
+  change (Pi.single i ((q.den : ℝ) * ((q : ℝ) * s)) : V) =
+    (Pi.single i ((q.num : ℝ) * s) : V)
+  have hscale : (q.den : ℝ) * ((q : ℝ) * s) = (q.num : ℝ) * s := by
+    calc
+      (q.den : ℝ) * ((q : ℝ) * s) = ((q : ℝ) * (q.den : ℝ)) * s := by ring
+      _ = (q.num : ℝ) * s := by rw [nnrat_cast_mul_den]
+  rw [hscale]
+
+lemma nnqsmulP_eq_coord (q : NNRat) : nnqsmulP q = nnqsmulPCoord q := by
+  funext x
+  apply (nsmulP_bijective q.val.den_nz).1
+  calc
+    nsmulP q.den (nnqsmulP q x) = nsmulP q.num x := by
+      exact congrFun (nnqsmulP_denominator_spec q) x
+    _ = nsmulP q.den (nnqsmulPCoord q x) := (nnqsmulPCoord_den q x).symm
 
 @[simp] lemma natural_number_reduction_nnqsmulP (x : Plec) (q : NNRat) (h : q.den == 1) :
     q • x = q.num • x := by
@@ -1163,11 +1188,44 @@ lemma one_nnqsmulP (x : Plec) : (1 : NNRat) • x = x := by
   rw [natural_number_reduction_nnqsmulP x 1 rfl]
   exact one_nsmulP x
 
-lemma nnqsmulP_add (r : NNRat) (x y : Plec): r • (x + y) = r • x + r • y := sorry
+lemma nnqsmulPCoord_add (r : NNRat) (x y : Plec) :
+    nnqsmulPCoord r (x + y) = nnqsmulPCoord r x + nnqsmulPCoord r y := by
+  obtain ⟨k, hx, hy⟩ := exists_common_line x y
+  obtain ⟨hxy, hφxy⟩ := line_add hx hy
+  obtain ⟨h1, h1φ⟩ := nnqsmulPCoord_line hxy
+  obtain ⟨h2, h2φ⟩ := nnqsmulPCoord_line hx
+  obtain ⟨h3, h3φ⟩ := nnqsmulPCoord_line hy
+  obtain ⟨h4, h4φ⟩ := line_add h2 h3
+  exact Subtype.ext <| line_inj (nnqsmulPCoord r (x + y)).2
+    (nnqsmulPCoord r x + nnqsmulPCoord r y).2 h1 h4
+    (by rw [h1φ, h4φ, h2φ, h3φ, hφxy]; ring)
 
-lemma add_nnqsmulP (r s : NNRat) (x : Plec): (r + s) • x = r • x + s • x := sorry
+lemma nnqsmulP_add (r : NNRat) (x y : Plec) : r • (x + y) = r • x + r • y := by
+  simpa only [nnqsmulP_smul, nnqsmulP_eq_coord] using nnqsmulPCoord_add r x y
 
-lemma mul_nnqsmulP (r s : NNRat) (x : Plec) : (r * s) • x = r • s • x := sorry
+lemma nnqsmulPCoord_add_scalar (r s : NNRat) (x : Plec) :
+    nnqsmulPCoord (r + s) x = nnqsmulPCoord r x + nnqsmulPCoord s x := by
+  obtain ⟨k, hx, -⟩ := exists_common_line x x
+  obtain ⟨h1, h1φ⟩ := nnqsmulPCoord_line hx (q := r + s)
+  obtain ⟨h2, h2φ⟩ := nnqsmulPCoord_line hx (q := r)
+  obtain ⟨h3, h3φ⟩ := nnqsmulPCoord_line hx (q := s)
+  obtain ⟨h4, h4φ⟩ := line_add h2 h3
+  exact Subtype.ext <| line_inj (nnqsmulPCoord (r + s) x).2
+    (nnqsmulPCoord r x + nnqsmulPCoord s x).2 h1 h4
+    (by rw [h1φ, h4φ, h2φ, h3φ]; push_cast; ring)
+
+lemma add_nnqsmulP (r s : NNRat) (x : Plec) : (r + s) • x = r • x + s • x := by
+  simpa only [nnqsmulP_smul, nnqsmulP_eq_coord] using nnqsmulPCoord_add_scalar r s x
+
+lemma nnqsmulPCoord_mul (r s : NNRat) (x : Plec) :
+    nnqsmulPCoord (r * s) x = nnqsmulPCoord r (nnqsmulPCoord s x) := by
+  apply Subtype.ext
+  funext i
+  simp [nnqsmulPCoord]
+  ring
+
+lemma mul_nnqsmulP (r s : NNRat) (x : Plec) : (r * s) • x = r • s • x := by
+  simpa only [nnqsmulP_smul, nnqsmulP_eq_coord] using nnqsmulPCoord_mul r s x
 
 lemma nnqsmulP_zero (q : NNRat) : q • (0 : Plec) = 0 := by
   conv_lhs =>
