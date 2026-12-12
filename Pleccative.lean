@@ -672,7 +672,7 @@ theorem nsmulP_no_cycles {m : ℕ} (hm : m ≠ 0) (x : Plec) (d : ℕ) (hd : 0 <
 /-- Right action `x • r := r • x` (ℕ is commutative). -/
 instance : SMul ℕᵐᵒᵖ Plec := ⟨fun r x => r.unop • x⟩
 
-@[simp] lemma left_right_smul_eq (r : ℕ) (x : Plec) : MulOpposite.op r • x = r • x := rfl
+@[simp] lemma left_right_nsmul_eq (r : ℕ) (x : Plec) : MulOpposite.op r • x = r • x := rfl
 
 /-- **Pleccatives form an `ℕ`-semibimodule.** -/
 instance : MagmaSemiBiModuleSingleSemiring ℕ Plec where
@@ -682,14 +682,14 @@ instance : MagmaSemiBiModuleSingleSemiring ℕ Plec where
   one_left_smul := one_nsmulP
   zero_left_smul := zero_nsmulP
   left_smul_zero := nsmulP_zero
-  right_smul_add x y r := by simp only [left_right_smul_eq]; exact nsmulP_add r x y
-  add_right_smul x r s := by simp only [left_right_smul_eq]; exact add_nsmulP r s x
-  mul_right_smul x r s := by simp only [left_right_smul_eq]; rw [mul_comm]; exact mul_nsmulP s r x
-  one_right_smul x := by simp only [left_right_smul_eq]; exact one_nsmulP x
-  zero_right_smul x := by simp only [left_right_smul_eq]; exact zero_nsmulP x
-  right_smul_zero r := by simp only [left_right_smul_eq]; exact nsmulP_zero r
+  right_smul_add x y r := by simp only [left_right_nsmul_eq]; exact nsmulP_add r x y
+  add_right_smul x r s := by simp only [left_right_nsmul_eq]; exact add_nsmulP r s x
+  mul_right_smul x r s := by simp only [left_right_nsmul_eq]; rw [mul_comm]; exact mul_nsmulP s r x
+  one_right_smul x := by simp only [left_right_nsmul_eq]; exact one_nsmulP x
+  zero_right_smul x := by simp only [left_right_nsmul_eq]; exact zero_nsmulP x
+  right_smul_zero r := by simp only [left_right_nsmul_eq]; exact nsmulP_zero r
   smul_comm r s x := by
-    simp only [left_right_smul_eq]; rw [← mul_nsmulP, ← mul_nsmulP, mul_comm]
+    simp only [left_right_nsmul_eq]; rw [← mul_nsmulP, ← mul_nsmulP, mul_comm]
 
 end
 
@@ -1129,19 +1129,74 @@ theorem exists_nnqsmulP_root :
 
 /-- Choose a composition root of each natural-number scaling map, indexed by `NNRat`. -/
 noncomputable def nnqsmulP (q : NNRat) (x : Plec) : Plec :=
-  Classical.choose (exists_nnqsmulP_root q) x
+  if _h : q.den = 1 then nsmulP q.num x else Classical.choose (exists_nnqsmulP_root q) x
 
 theorem nnqsmulP_iterate (q : NNRat) :
-    (nnqsmulP q)^[q.den] = nsmulP q.num :=
-  Classical.choose_spec (exists_nnqsmulP_root q)
+    (nnqsmulP q)^[q.den] = nsmulP q.num := by
+  by_cases hden : q.den = 1
+  · have hfun : nnqsmulP q = nsmulP q.num := by
+      funext x
+      simp [nnqsmulP, hden]
+    rw [hfun, hden]
+    simp
+  · have hfun : nnqsmulP q = Classical.choose (exists_nnqsmulP_root q) := by
+      funext x
+      simp [nnqsmulP, hden]
+    rw [hfun]
+    exact Classical.choose_spec (exists_nnqsmulP_root q)
 
 noncomputable instance : SMul NNRat Plec := ⟨nnqsmulP⟩
 
 @[simp] lemma nnqsmulP_smul (q : NNRat) (x : Plec) : q • x = nnqsmulP q x := rfl
 
+@[simp] lemma natural_number_reduction_nnqsmulP (x : Plec) (q : NNRat) (h : q.den == 1) :
+    q • x = q.num • x := by
+  have hden : q.den = 1 := beq_iff_eq.mp h
+  change nnqsmulP q x = nsmulP q.num x
+  simp [nnqsmulP, hden]
+
+lemma zero_nnqsmulP (x : Plec) : (0 : NNRat) • x = 0 := by
+  rw [natural_number_reduction_nnqsmulP x 0 rfl]
+  exact zero_nsmulP x
+
+lemma one_nnqsmulP (x : Plec) : (1 : NNRat) • x = x := by
+  rw [natural_number_reduction_nnqsmulP x 1 rfl]
+  exact one_nsmulP x
+
+lemma nnqsmulP_add (r : NNRat) (x y : Plec): r • (x + y) = r • x + r • y := sorry
+
+lemma add_nnqsmulP (r s : NNRat) (x : Plec): (r + s) • x = r • x + s • x := sorry
+
+lemma mul_nnqsmulP (r s : NNRat) (x : Plec) : (r * s) • x = r • s • x := sorry
+
+lemma nnqsmulP_zero (q : NNRat) : q • (0 : Plec) = 0 := by
+  conv_lhs =>
+    arg 2
+    rw [← zero_nnqsmulP (0 : Plec)]
+  rw [←mul_nnqsmulP, mul_zero, zero_nnqsmulP]
+
 noncomputable instance : SMul NNRatᵐᵒᵖ Plec := ⟨fun q x => nnqsmulP q.unop x⟩
 
 @[simp] lemma op_nnqsmulP_eq (q : NNRat) (x : Plec) :
     MulOpposite.op q • x = q • x := rfl
+
+@[simp] lemma left_right_nnqsmul_eq (q: NNRat) (x : Plec) : MulOpposite.op q • x = q • x := rfl
+
+/-- **Pleccatives form a `NNRat`-semibimodule.** -/
+instance : MagmaSemiBiModuleSingleSemiring NNRat Plec where
+  left_smul_add := nnqsmulP_add
+  add_left_smul := add_nnqsmulP
+  mul_left_smul := mul_nnqsmulP
+  one_left_smul := one_nnqsmulP
+  zero_left_smul := zero_nnqsmulP
+  left_smul_zero := nnqsmulP_zero
+  right_smul_add x y r := by simp only [left_right_nnqsmul_eq]; exact nnqsmulP_add r x y
+  add_right_smul x r s := by simp only [left_right_nnqsmul_eq]; exact add_nnqsmulP r s x
+  mul_right_smul x r s := by simp only [left_right_nnqsmul_eq]; rw [mul_comm]; exact mul_nnqsmulP s r x
+  one_right_smul x := by simp only [left_right_nnqsmul_eq]; exact one_nnqsmulP x
+  zero_right_smul x := by simp only [left_right_nnqsmul_eq]; exact zero_nnqsmulP x
+  right_smul_zero r := by simp only [left_right_nnqsmul_eq]; exact nnqsmulP_zero r
+  smul_comm r s x := by
+    simp only [left_right_nnqsmul_eq]; rw [← mul_nnqsmulP, ← mul_nnqsmulP, mul_comm]
 
 end Pleccative
