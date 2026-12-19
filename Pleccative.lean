@@ -42,8 +42,8 @@ two different arms, the larger magnitude wins and keeps the difference.
 * `one_plec_five`, `not_add_right_injective`: `1|5 = |4 = -1|5`, so no division.
 * `nsmulP_add`, `add_nsmulP`, `mul_nsmulP`, `one_nsmulP`, `zero_nsmulP`, `nsmulP_zero`:
   the ℕ-semimodule laws for repeated sums.
-* `MagmaSemibimodule ℕ Plec`: pleccatives form an `ℕ`-semibimodule (right action
-  `x • r = r • x`).
+* `MagmaSemiBiModuleSingleSemiring R Plec` for `R = ℕ`, `ℚ≥0`, `ℝ≥0`: pleccatives form an
+  `R`-semibimodule (right action `x • r = r • x`).
 * `not_moufang₁` … `not_moufang₄`: all four Moufang identities fail. Each counterexample
   uses all three signs; with at most two signs they hold, by diassociativity.
 
@@ -1441,7 +1441,5 @@ instance : MagmaSemiBiModuleSingleSemiring NNReal Plec where
   right_smul_zero r := by simp only [left_right_nnrsmul_eq]; exact nnrsmulP_zero r
   smul_comm r s x := by
     simp only [left_right_nnrsmul_eq]; rw [← mul_nnrsmulP, ← mul_nnrsmulP, mul_comm]
-
-/-! **Scaling by Reals** -/
 
 end Pleccative

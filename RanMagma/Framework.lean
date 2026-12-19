@@ -39,8 +39,10 @@ A *Ran-invertible Polish ANR unital magma* is a type `T` with
 * `left_eq_right_of_assoc`, `ιR_subsingleton_of_assoc`: with associativity the chosen
   inverses are unique and two-sided, i.e. associative examples are topological groups.
 * `LaxHom.id`, `LaxHom.comp`.
-* `MagmaSemibimodule R M`: semibimodule laws over a semiring `R` for a unital additive
-  magma `M`; Mathlib's `Module` needs associativity, so it is not used.
+* `MagmaLeftSemiModule R M`, `MagmaRightSemiModule M S`: left and right semimodule laws
+  over semirings `R`, `S` for a unital additive magma `M`. `MagmaSemiBiModule R M S` adds
+  the compatibility `(r • x) • s = r • (x • s)`, and `MagmaSemiBiModuleSingleSemiring R M`
+  is the case `S = R`. Mathlib's `Module` needs associativity, so it is not used.
 -/
 
 @[expose] public section
