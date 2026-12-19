@@ -1,15 +1,17 @@
-import Mathlib.Topology.TietzeExtension
-import Mathlib.Topology.MetricSpace.Closeds
-import Mathlib.Topology.MetricSpace.Polish
-import Mathlib.Topology.MetricSpace.HausdorffDistance
-import Mathlib.Topology.Metrizable.Basic
-import Mathlib.Data.Set.Card
-import Mathlib.GroupTheory.GroupAction.Basic
-import Mathlib.Algebra.Group.TypeTags.Basic
-import Mathlib.SetTheory.Cardinal.Continuum
-import Mathlib.SetTheory.Cardinal.Basic
+module
 
-import RanMagma.Framework
+public import Mathlib.Topology.TietzeExtension
+public import Mathlib.Topology.MetricSpace.Closeds
+public import Mathlib.Topology.MetricSpace.Polish
+public import Mathlib.Topology.MetricSpace.HausdorffDistance
+public import Mathlib.Topology.Metrizable.Basic
+public import Mathlib.Data.Set.Card
+public import Mathlib.GroupTheory.GroupAction.Basic
+public import Mathlib.Algebra.Group.TypeTags.Basic
+public import Mathlib.SetTheory.Cardinal.Continuum
+public import Mathlib.SetTheory.Cardinal.Basic
+
+public import RanMagma.Framework
 
 /-!
 # Pleccative numbers
@@ -52,6 +54,8 @@ two different arms, the larger magnitude wins and keeps the difference.
   that inverses near `0` are never unique.
 * That this addition is the unique one restricting to ordinary addition on each line.
 -/
+
+@[expose] public section
 
 open Set Topology TopologicalSpace Metric
 

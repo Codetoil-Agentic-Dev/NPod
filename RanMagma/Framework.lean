@@ -1,10 +1,12 @@
-import Mathlib.Topology.TietzeExtension
-import Mathlib.Topology.MetricSpace.Closeds
-import Mathlib.Topology.MetricSpace.Polish
-import Mathlib.Topology.MetricSpace.Perfect
-import Mathlib.Topology.MetricSpace.HausdorffDistance
-import Mathlib.Topology.Metrizable.Basic
-import Mathlib.Data.Set.Card
+module
+
+public import Mathlib.Topology.TietzeExtension
+public import Mathlib.Topology.MetricSpace.Closeds
+public import Mathlib.Topology.MetricSpace.Polish
+public import Mathlib.Topology.MetricSpace.Perfect
+public import Mathlib.Topology.MetricSpace.HausdorffDistance
+public import Mathlib.Topology.Metrizable.Basic
+public import Mathlib.Data.Set.Card
 
 /-!
 # Polish ANR unital magmas with Ran-continuous inverses
@@ -40,6 +42,8 @@ A *Ran-invertible Polish ANR unital magma* is a type `T` with
 * `MagmaSemibimodule R M`: semibimodule laws over a semiring `R` for a unital additive
   magma `M`; Mathlib's `Module` needs associativity, so it is not used.
 -/
+
+@[expose] public section
 
 universe u
 
